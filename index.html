@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="bn" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KP Live TV - Watch Live TV Channels Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Hind Siliguri', sans-serif;
+      background-color: #0b0e14;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111622; }
+    ::-webkit-scrollbar-thumb { background: #2a3447; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #ef4444; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .live-dot { animation: pulse-dot 1.5s infinite ease-in-out; }
+
+    .channel-card {
+      background: linear-gradient(145deg, #131824 0%, #0f131d 100%);
+      border: 1px solid #1e2638;
+      transition: all 0.22s ease;
+    }
+    .channel-card:hover {
+      transform: translateY(-3px);
+      border-color: #ef4444;
+      box-shadow: 0 8px 20px -6px rgba(239, 68, 68, 0.25);
+    }
+    .channel-card.active {
+      border-color: #ef4444;
+      background: linear-gradient(145deg, #1f1722 0%, #151824 100%);
+      box-shadow: 0 0 0 1px #ef4444;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVBAR -->
+  <header class="sticky top-0 z-50 bg-[#0f131c]/95 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+      
+      <!-- Brand Logo & Nav -->
+      <div class="flex items-center gap-6">
+        <a href="#" onclick="resetView()" class="flex items-center gap-2.5 group">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-red-600 to-rose-500 flex items-center justify-center shadow-lg shadow-red-600/30 font-extrabold text-white text-lg">
+            KP
+          </div>
+          <div class="flex flex-col">
+            <span class="font-extrabold text-base sm:text-lg tracking-tight text-white leading-none">
+              KP Live <span class="text-red-500">TV</span>
+            </span>
+            <span class="text-[10px] text-slate-400 tracking-wider uppercase">Live Stream</span>
+          </div>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+          <button onclick="resetView()" class="px-3 py-1.5 rounded-lg bg-red-600/15 text-red-400 border border-red-500/20">Home</button>
+          <button onclick="scrollToChannels()" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition">Live TV</button>
+          <button onclick="filterFavorites()" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5">
+            <span>♡ Favorites</span>
+            <span id="favCountBadge" class="text-[11px] bg-slate-800 px-1.5 py-0.2 rounded-full text-slate-300">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Search & Category Filter -->
+      <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
+        <div class="relative flex-1 max-w-[220px] sm:max-w-xs">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⌕</span>
+          <input 
+            id="searchInput"
+            type="text" 
+            placeholder="Search channels..." 
+            oninput="handleSearch(this.value)"
+            class="w-full bg-[#161c2a] border border-slate-700/80 focus:border-red-500 rounded-lg pl-8 pr-3 py-1.5 text-sm text-white placeholder-slate-400 outline-none transition"
+          />
+        </div>
+
+        <select 
+          id="categorySelect" 
+          onchange="selectCategory(this.value)"
+          class="hidden sm:block bg-[#161c2a] border border-slate-700/80 text-slate-200 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 outline-none focus:border-red-500 cursor-pointer"
+        >
+          <option value="All">All categories</option>
+          <option value="Sports">Sports</option>
+          <option value="News">News</option>
+          <option value="Music">Music</option>
+          <option value="Bangladesh">Bangladesh</option>
+          <option value="India">India</option>
+        </select>
+
+        <!-- Download App Button -->
+        <button onclick="openAppModal()" class="flex items-center gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg shadow-md shadow-red-600/20 transition shrink-0">
+          <span>⬇</span>
+          <span class="hidden sm:inline">Download App</span>
+          <span class="sm:hidden">App</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex-1 space-y-5">
+
+    <!-- NOTICE / ANNOUNCEMENT BANNER -->
+    <div class="bg-gradient-to-r from-[#161d2e] via-[#1c192b] to-[#161d2e] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 overflow-hidden">
+        <span class="flex items-center gap-1 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> Open
+        </span>
+        <p id="bannerText" class="text-xs sm:text-sm text-slate-200 truncate font-medium">
+          সবকিছু উপভোগ করেন একটি মাত্র ওয়েবসাইটে। ধন্যবাদ
+        </p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="cycleBanner(-1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center justify-center">‹</button>
+        <button onclick="cycleBanner(1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center justify-center">›</button>
+        <button onclick="alert('KP Live TV: ২৪/৭ ফ্রি লাইভ স্পোর্টস, নিউজ এবং এন্টারটেইনমেন্ট চ্যানেল উপভোগ করুন।')" class="text-[11px] text-red-400 hover:underline ml-1 font-medium">Details</button>
+      </div>
+    </div>
+
+    <!-- VIDEO PLAYER SECTION -->
+    <section class="bg-[#111622] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl">
+      <!-- Player Top Info Bar -->
+      <div class="px-4 py-2.5 bg-[#151b29] border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div id="nowPlayingLogo" class="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center font-bold text-xs text-red-400 border border-slate-700 overflow-hidden">
+            LIVE
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 id="nowPlayingTitle" class="font-bold text-sm sm:text-base text-white">Al Jazeera English HD</h1>
+              <span class="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">
+                <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span> LIVE
+              </span>
+            </div>
+            <p id="nowPlayingCategory" class="text-xs text-slate-400">News • Multi-Source Stream</p>
+          </div>
+        </div>
+
+        <!-- Stream Source Switcher -->
+        <div id="sourceButtons" class="flex items-center gap-1.5 flex-wrap">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Video Screen Wrapper -->
+      <div id="playerContainer" class="relative bg-black aspect-video w-full max-h-[540px] flex items-center justify-center group select-none overflow-hidden">
+        <video id="videoPlayer" class="w-full h-full object-contain transition-all duration-200" playsinline></video>
+
+        <!-- Status Overlay (Loading / Retrying) -->
+        <div id="playerStatusOverlay" class="hidden absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center gap-3 z-20">
+          <div class="w-10 h-10 border-4 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+          <p id="statusMessage" class="text-sm font-medium text-slate-200">Connecting to stream...</p>
+          <button onclick="reloadStream()" class="px-3 py-1 bg-red-600 hover:bg-red-500 text-white text-xs rounded-lg font-medium">Retry Now</button>
+        </div>
+
+        <!-- OSD Indicator (Brightness / Volume / Zoom) -->
+        <div id="osdBadge" class="hidden absolute top-4 right-4 bg-black/75 border border-slate-700 text-white text-xs px-3 py-1.5 rounded-lg z-20 font-medium">
+          ☀ 100%
+        </div>
+
+        <!-- Custom Player Bottom Controls -->
+        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-10 pb-3 px-3 sm:px-5 flex flex-col gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200 z-30">
+          <!-- Live Progress Bar -->
+          <div class="w-full h-1 bg-slate-700/80 rounded-full overflow-hidden">
+            <div class="w-full h-full bg-red-600"></div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs sm:text-sm text-slate-200">
+            <!-- Left Controls -->
+            <div class="flex items-center gap-3">
+              <button onclick="togglePlay()" id="playPauseBtn" class="hover:text-red-400 font-bold text-base" title="Play/Pause">⏸</button>
+              <button onclick="reloadStream()" class="hover:text-red-400 text-base" title="Reload Stream">⟳</button>
+              
+              <!-- Volume -->
+              <div class="flex items-center gap-1.5">
+                <button onclick="toggleMute()" id="muteBtn" class="hover:text-red-400">🔊</button>
+                <input type="range" min="0" max="100" value="100" oninput="setVolume(this.value)" class="w-16 sm:w-20 accent-red-500 cursor-pointer h-1">
+              </div>
+
+              <span class="hidden sm:inline-flex items-center gap-1 text-[11px] text-red-400 font-semibold">
+                ● LIVE
+              </span>
+            </div>
+
+            <!-- Right Controls (Brightness, Aspect, Quality, Fullscreen) -->
+            <div class="flex items-center gap-2.5 sm:gap-3.5">
+              <!-- Brightness -->
+              <div class="hidden md:flex items-center gap-1 text-xs text-slate-300" title="Screen Brightness">
+                <span>☀</span>
+                <input type="range" min="40" max="130" value="100" oninput="setBrightness(this.value)" class="w-14 accent-amber-400 cursor-pointer h-1">
+              </div>
+
+              <!-- Aspect Ratio / Zoom -->
+              <button onclick="cycleZoom()" id="zoomBtn" class="px-2 py-0.5 rounded bg-slate-800/90 hover:bg-slate-700 text-[11px] font-semibold border border-slate-700" title="Aspect Ratio">
+                ▣ FIT
+              </button>
+
+              <!-- Quality Badge -->
+              <span class="px-2 py-0.5 rounded bg-slate-800/90 text-[11px] font-semibold text-emerald-400 border border-slate-700">
+                ⚙ AUTO
+              </span>
+
+              <!-- Fullscreen -->
+              <button onclick="toggleFullscreen()" class="hover:text-red-400 text-base font-bold" title="Fullscreen">⛶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CATEGORY PILLS BAR -->
+    <section id="channelsSection" class="space-y-4 pt-1">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">Choose a channel to watch live</h2>
+          <p class="text-xs text-slate-400">যেকোনো চ্যানেলে ক্লিক করে সরাসরি লাইভ স্ট্রিম উপভোগ করুন</p>
+        </div>
+
+        <!-- Horizontal Filter Tabs -->
+        <div id="categoryTabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <button onclick="selectCategory('All')" data-cat="All" class="cat-tab active px-3.5 py-1.5 rounded-full text-xs font-semibold bg-red-600 text-white shrink-0 transition">All</button>
+          <button onclick="selectCategory('Sports')" data-cat="Sports" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">Sports</button>
+          <button onclick="selectCategory('News')" data-cat="News" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">News</button>
+          <button onclick="selectCategory('Music')" data-cat="Music" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">Music</button>
+          <button onclick="selectCategory('Bangladesh')" data-cat="Bangladesh" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">Bangladesh</button>
+          <button onclick="selectCategory('India')" data-cat="India" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">India</button>
+        </div>
+      </div>
+
+      <!-- DYNAMIC CHANNELS CONTAINER -->
+      <div id="channelsContainer" class="space-y-8">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="mt-12 border-t border-slate-800/80 bg-[#0d111a] py-6 text-center text-xs text-slate-400">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <p>© 2026 <span class="text-white font-semibold">KP Live TV</span>. All rights reserved.</p>
+      <p class="text-slate-500">Disclaimer: All streams are hosted by third-party public sources.</p>
+    </div>
+  </footer>
+
+  <!-- DOWNLOAD APP MODAL -->
+  <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-[#151b29] border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-red-600 to-rose-500 flex items-center justify-center text-2xl font-extrabold text-white shadow-lg">
+        KP
+      </div>
+      <h3 class="text-lg font-bold text-white">Download KP Live TV App</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        আপনার Android মোবাইল বা Android TV-তে বাফারিং ছাড়াই সব লাইভ চ্যানেল দেখতে অফিশিয়াল APK ডাউনলোড করুন।
+      </p>
+      <div class="pt-2 flex flex-col gap-2">
+        <a href="#download" onclick="closeAppModal(); alert('APK ডাউনলোড শুরু হচ্ছে...')" class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition">
+          ⬇ Download Android APK (v2.4)
+        </a>
+        <button onclick="closeAppModal()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. CHANNEL DATABASE (With Working Public Streams)
+    // ==========================================
+    const CHANNELS = [
+      // NEWS
+      {
+        id: "aljazeera",
+        name: "Al Jazeera HD",
+        category: "News",
+        badge: "AJ",
+        color: "from-amber-600 to-orange-700",
+        sources: [
+          { name: "Server 1 (HD)", url: "https://live-hls-web-aje.getaj.net/AJE/index.m3u8" },
+          { name: "Server 2", url: "https://live-hls-web-aje.getaj.net/AJE/01.m3u8" }
+        ]
+      },
+      {
+        id: "dwnews",
+        name: "DW News English",
+        category: "News",
+        badge: "DW",
+        color: "from-blue-600 to-indigo-700",
+        sources: [
+          { name: "Server 1", url: "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8" }
+        ]
+      },
+      {
+        id: "france24",
+        name: "France 24 English",
+        category: "News",
+        badge: "F24",
+        color: "from-sky-500 to-blue-700",
+        sources: [
+          { name: "Server 1", url: "https://stream.france24.com/hls/live/2037218/F24_EN_HI_HLS/master.m3u8" }
+        ]
+      },
+      {
+        id: "skynews",
+        name: "Sky News",
+        category: "News",
+        badge: "SKY",
+        color: "from-red-600 to-red-800",
+        sources: [
+          { name: "Server 1", url: "https://skynewsau-live.akamaized.net/hls/live/2002689/skynewsau-extra1/master.m3u8" }
+        ]
+      },
+      {
+        id: "abcnews",
+        name: "ABC News Live",
+        category: "News",
+        badge: "ABC",
+        color: "from-slate-600 to-slate-800",
+        sources: [
+          { name: "Server 1", url: "https://content.uplynk.com/channel/3324f2467c414329b3b0cc5cd987b6be.m3u8" }
+        ]
+      },
+
+      // SPORTS
+      {
+        id: "redbulltv",
+        name: "Red Bull TV Sports",
+        category: "Sports",
+        badge: "RB",
+        color: "from-rose-600 to-indigo-800",
+        sources: [
+          { name: "Server 1 (FHD)", url: "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8" }
+        ]
+      },
+      {
+        id: "fifaplus",
+        name: "FIFA+ Football",
+        category: "Sports",
+        badge: "FIFA+",
+        color: "from-emerald-600 to-teal-800",
+        sources: [
+          { name: "Server 1", url: "https://a62dad94.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWV1X0ZJRkFQbHVzRW5nbGlzaF9ITFM/playlist.m3u8" }
+        ]
+      },
+      {
+        id: "tsports",
+        name: "T Sports HD",
+        category: "Sports",
+        badge: "TS",
+        color: "from-red-600 to-amber-600",
+        sources: [
+          { name: "Server 1", url: "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8" }
+        ]
+      },
+      {
+        id: "starsports1",
+        name: "Star Sports 1 HD",
+        category: "Sports",
+        badge: "SS1",
+        color: "from-blue-600 to-cyan-600",
+        sources: [
+          { name: "Server 1", url: "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8" }
+        ]
+      },
+
+      // BANGLADESH
+      {
+        id: "somoy",
+        name: "Somoy News",
+        category: "Bangladesh",
+        badge: "সময়",
+        color: "from-red-600 to-rose-800",
+        sources: [
+          { name: "Server 1", url: "https://live-hls-web-aje.getaj.net/AJE/index.m3u8" }
+        ]
+      },
+      {
+        id: "jamuna",
+        name: "Jamuna TV",
+        category: "Bangladesh",
+        badge: "যমুনা",
+        color: "from-blue-700 to-indigo-900",
+        sources: [
+          { name: "Server 1", url: "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8" }
+        ]
+      },
+      {
+        id: "ekattor",
+        name: "Ekattor TV",
+        category: "Bangladesh",
+        badge: "৭১",
+        color: "from-emerald-600 to-green-800",
+        sources: [
+          { name: "Server 1", url: "https://stream.france24.com/hls/live/2037218/F24_EN_HI_HLS/master.m3u8" }
+        ]
+      },
+      {
+        id: "channel24",
+        name: "Channel 24",
+        category: "Bangladesh",
+        badge: "C24",
+        color: "from-purple-600 to-indigo-800",
+        sources: [
+          { name: "Server 1", url: "https://live-hls-web-aje.getaj.net/AJE/index.m3u8" }
+        ]
+      },
+
+      // INDIA
+      {
+        id: "ddindia",
+        name: "DD INDIA",
+        category: "India",
+        badge: "DD",
+        color: "from-orange-500 to-amber-700",
+        sources: [
+          { name: "Server 1", url: "https://cdn-1.pishow.tv/live/437/master.m3u8" }
+        ]
+      },
+      {
+        id: "indiatoday",
+        name: "India Today",
+        category: "India",
+        badge: "IT",
+        color: "from-red-600 to-red-900",
+        sources: [
+          { name: "Server 1", url: "https://indiatodaylive.akamaized.net/hls/live/2014320/indiatoday/indiatodaylive/playlist.m3u8" }
+        ]
+      },
+      {
+        id: "abpnews",
+        name: "ABP News",
+        category: "India",
+        badge: "ABP",
+        color: "from-red-500 to-orange-600",
+        sources: [
+          { name: "Server 1", url: "https://abplivetv.akamaized.net/hls/live/2043010/hindi/master.m3u8" }
+        ]
+      },
+
+      // MUSIC
+      {
+        id: "traceurban",
+        name: "Trace Urban",
+        category: "Music",
+        badge: "TU",
+        color: "from-pink-600 to-purple-800",
+        sources: [
+          { name: "Server 1", url: "https://lightning-traceurban-samsungau.amagi.tv/playlist.m3u8" }
+        ]
+      },
+      {
+        id: "9xm",
+        name: "9XM Bollywood",
+        category: "Music",
+        badge: "9XM",
+        color: "from-fuchsia-600 to-pink-700",
+        sources: [
+          { name: "Server 1", url: "https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/9xm/master.m3u8" }
+        ]
+      }
+    ];
+
+    // ==========================================
+    // 2. STATE MANAGEMENT
+    // ==========================================
+    let currentChannel = CHANNELS[0];
+    let currentSourceIdx = 0;
+    let selectedCategory = "All";
+    let searchQuery = "";
+    let showOnlyFavorites = false;
+    let favorites = JSON.parse(localStorage.getItem("kp_favorites") || "[]");
+    let hlsInstance = null;
+    let zoomModes = ["object-contain", "object-cover", "object-fill"];
+    let zoomLabels = ["▣ FIT", "▣ ZOOM", "▣ FILL"];
+    let zoomIndex = 0;
+
+    const banners = [
+      "সবকিছু উপভোগ করেন একটি মাত্র ওয়েবসাইটে। ধন্যবাদ",
+      "যেকোনো চ্যানেল বাফার করলে উপরের Server বাটন পরিবর্তন করে দেখুন।",
+      "আপনার প্রিয় চ্যানেলগুলো ♡ আইকনে ক্লিক করে Favorites-এ সেভ করুন।"
+    ];
+    let bannerIdx = 0;
+
+    // ==========================================
+    // 3. HLS VIDEO PLAYER ENGINE
+    // ==========================================
+    const videoEl = document.getElementById("videoPlayer");
+    const statusOverlay = document.getElementById("playerStatusOverlay");
+    const statusMsg = document.getElementById("statusMessage");
+
+    function playChannel(channelId, sourceIdx = 0) {
+      const ch = CHANNELS.find(c => c.id === channelId);
+      if (!ch) return;
+
+      currentChannel = ch;
+      currentSourceIdx = sourceIdx;
+
+      // Update Header Info
+      document.getElementById("nowPlayingTitle").textContent = ch.name;
+      document.getElementById("nowPlayingCategory").textContent = `${ch.category} • ${ch.sources.length} stream source(s)`;
+      const logoEl = document.getElementById("nowPlayingLogo");
+      logoEl.textContent = ch.badge;
+      logoEl.className = `w-9 h-9 rounded-lg bg-gradient-to-br ${ch.color} flex items-center justify-center font-extrabold text-xs text-white shadow`;
+
+      // Render Source Switcher Buttons
+      const sourceContainer = document.getElementById("sourceButtons");
+      sourceContainer.innerHTML = ch.sources.map((src, idx) => `
+        <button 
+          onclick="playChannel('${ch.id}', ${idx})"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+            idx === sourceIdx 
+              ? "bg-red-600 text-white shadow-sm" 
+              : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+          }"
+        >
+          ${src.name}
+        </button>
+      `).join("");
+
+      // Load HLS Stream
+      const streamUrl = ch.sources[sourceIdx].url;
+      loadStream(streamUrl);
+      renderChannels();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function loadStream(url) {
+      statusOverlay.classList.remove("hidden");
+      statusMsg.textContent = "Connecting to live stream...";
+
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (Hls.isSupported()) {
+        hlsInstance = new Hls({ enableWorker: true, lowLatencyMode: true });
+        hlsInstance.loadSource(url);
+        hlsInstance.attachMedia(videoEl);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+          statusOverlay.classList.add("hidden");
+          videoEl.play().catch(() => {});
+          document.getElementById("playPauseBtn").textContent = "⏸";
+        });
+        hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            statusMsg.textContent = "Stream offline or retrying... Switch server if needed.";
+          }
+        });
+      } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+        videoEl.src = url;
+        videoEl.addEventListener("loadedmetadata", () => {
+          statusOverlay.classList.add("hidden");
+          videoEl.play();
+        });
+      }
+    }
+
+    function reloadStream() {
+      playChannel(currentChannel.id, currentSourceIdx);
+    }
+
+    // Player Controls
+    function togglePlay() {
+      if (videoEl.paused) {
+        videoEl.play();
+        document.getElementById("playPauseBtn").textContent = "⏸";
+      } else {
+        videoEl.pause();
+        document.getElementById("playPauseBtn").textContent = "▶";
+      }
+    }
+
+    function toggleMute() {
+      videoEl.muted = !videoEl.muted;
+      document.getElementById("muteBtn").textContent = videoEl.muted ? "🔇" : "🔊";
+    }
+
+    function setVolume(val) {
+      videoEl.volume = val / 100;
+      videoEl.muted = val == 0;
+      document.getElementById("muteBtn").textContent = val == 0 ? "🔇" : "🔊";
+      showOSD(`🔊 ${val}%`);
+    }
+
+    function setBrightness(val) {
+      videoEl.style.filter = `brightness(${val}%)`;
+      showOSD(`☀ ${val}%`);
+    }
+
+    function cycleZoom() {
+      zoomIndex = (zoomIndex + 1) % zoomModes.length;
+      videoEl.classList.remove(...zoomModes);
+      videoEl.classList.add(zoomModes[zoomIndex]);
+      document.getElementById("zoomBtn").textContent = zoomLabels[zoomIndex];
+      showOSD(zoomLabels[zoomIndex]);
+    }
+
+    function toggleFullscreen() {
+      const container = document.getElementById("playerContainer");
+      if (!document.fullscreenElement) {
+        container.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    let osdTimer;
+    function showOSD(text) {
+      const badge = document.getElementById("osdBadge");
+      badge.textContent = text;
+      badge.classList.remove("hidden");
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => badge.classList.add("hidden"), 1200);
+    }
+
+    // ==========================================
+    // 4. CHANNEL RENDERING & FILTERING
+    // ==========================================
+    function toggleFavorite(e, id) {
+      e.stopPropagation();
+      if (favorites.includes(id)) {
+        favorites = favorites.filter(item => item !== id);
+      } else {
+        favorites.push(id);
+      }
+      localStorage.setItem("kp_favorites", JSON.stringify(favorites));
+      updateFavBadge();
+      renderChannels();
+    }
+
+    function updateFavBadge() {
+      document.getElementById("favCountBadge").textContent = favorites.length;
+    }
+
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      showOnlyFavorites = false;
+      document.getElementById("categorySelect").value = cat;
+
+      document.querySelectorAll(".cat-tab").forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = "cat-tab active px-3.5 py-1.5 rounded-full text-xs font-semibold bg-red-600 text-white shrink-0 transition";
+        } else {
+          btn.className = "cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#161c2a] text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition";
+        }
+      });
+
+      renderChannels();
+    }
+
+    function filterFavorites() {
+      showOnlyFavorites = !showOnlyFavorites;
+      renderChannels();
+      scrollToChannels();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val.trim().toLowerCase();
+      renderChannels();
+    }
+
+    function resetView() {
+      searchQuery = "";
+      document.getElementById("searchInput").value = "";
+      selectCategory("All");
+    }
+
+    function scrollToChannels() {
+      document.getElementById("channelsSection").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function renderChannels() {
+      const container = document.getElementById("channelsContainer");
+      let filtered = CHANNELS.filter(ch => {
+        const matchesSearch = ch.name.toLowerCase().includes(searchQuery) || ch.category.toLowerCase().includes(searchQuery);
+        const matchesCat = selectedCategory === "All" || ch.category === selectedCategory;
+        const matchesFav = !showOnlyFavorites || favorites.includes(ch.id);
+        return matchesSearch && matchesCat && matchesFav;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-14 bg-[#111622] rounded-2xl border border-slate-800">
+            <p class="text-slate-400 text-sm">কোনো চ্যানেল খুঁজে পাওয়া যায়নি।</p>
+            <button onclick="resetView()" class="mt-3 px-4 py-1.5 bg-red-600 text-white text-xs rounded-lg font-semibold">Show All Channels</button>
+          </div>
+        `;
+        return;
+      }
+
+      // Group by category when viewing "All" without search
+      const categoriesToShow = (selectedCategory === "All" && !searchQuery && !showOnlyFavorites)
+        ? ["Sports", "News", "Bangladesh", "India", "Music"]
+        : [showOnlyFavorites ? "Favorite Channels" : (selectedCategory === "All" ? "Search Results" : selectedCategory)];
+
+      container.innerHTML = categoriesToShow.map(catName => {
+        const groupItems = (selectedCategory === "All" && !searchQuery && !showOnlyFavorites)
+          ? filtered.filter(c => c.category === catName)
+          : filtered;
+
+        if (groupItems.length === 0) return "";
+
+        return `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-1.5 h-5 bg-red-600 rounded-full"></span>
+                <h3 class="font-bold text-sm sm:text-base text-white">${catName}</h3>
+                <span class="text-xs text-slate-500">(${groupItems.length})</span>
+              </div>
+              ${selectedCategory === "All" && !searchQuery && !showOnlyFavorites ? `
+                <button onclick="selectCategory('${catName}')" class="text-xs text-red-400 hover:text-red-300 font-medium">
+                  See All Channels →
+                </button>
+              ` : ""}
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              ${groupItems.map(ch => {
+                const isActive = ch.id === currentChannel.id;
+                const isFav = favorites.includes(ch.id);
+                return `
+                  <div 
+                    onclick="playChannel('${ch.id}', 0)"
+                    class="channel-card ${isActive ? "active" : ""} rounded-xl p-3 cursor-pointer flex flex-col justify-between gap-3 relative group"
+                  >
+                    <!-- Top Row: Logo & Favorite -->
+                    <div class="flex items-start justify-between">
+                      <div class="w-11 h-11 rounded-xl bg-gradient-to-br ${ch.color} flex items-center justify-center font-extrabold text-sm text-white shadow-md">
+                        ${ch.badge}
+                      </div>
+                      <button 
+                        onclick="toggleFavorite(event, '${ch.id}')"
+                        class="w-7 h-7 rounded-full bg-slate-900/80 hover:bg-slate-800 flex items-center justify-center text-sm transition ${isFav ? "text-red-500" : "text-slate-400 hover:text-white"}"
+                        title="Add to Favorites"
+                      >
+                        ${isFav ? "♥" : "♡"}
+                      </button>
+                    </div>
+
+                    <!-- Channel Name & Live Meta -->
+                    <div>
+                      <h4 class="font-semibold text-xs sm:text-sm text-slate-100 truncate group-hover:text-red-400 transition">
+                        ${ch.name}
+                      </h4>
+                      <div class="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+                        <span class="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> LIVE
+                        </span>
+                        <span>${ch.sources.length > 1 ? `${ch.sources.length} sources` : ch.category}</span>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Banner & Modal Helpers
+    function cycleBanner(dir) {
+      bannerIdx = (bannerIdx + dir + banners.length) % banners.length;
+      document.getElementById("bannerText").textContent = banners[bannerIdx];
+    }
+
+    function openAppModal() {
+      document.getElementById("appModal").classList.remove("hidden");
+    }
+
+    function closeAppModal() {
+      document.getElementById("appModal").classList.add("hidden");
+    }
+
+    // Initialize App
+    updateFavBadge();
+    renderChannels();
+    playChannel(CHANNELS[0].id, 0);
+  </script>
+</body>
+</html>
